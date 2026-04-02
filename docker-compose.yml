@@ -1,0 +1,38 @@
+services:
+  avia-redirector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/app
+    environment:
+      - HOST=0.0.0.0
+      - PORT=19777
+    restart: unless-stopped
+    networks:
+      - default
+      - traefik-public
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.constraint-label=traefik-public
+
+      - traefik.http.services.avia-redirector.loadbalancer.server.port=19777
+
+      - traefik.http.routers.avia-redirector-http.rule=Host(`avia-redir.digital-assistant.tech`)
+      - traefik.http.routers.avia-redirector-http.entrypoints=http
+
+      - traefik.http.routers.avia-redirector-https.rule=Host(`avia-redir.digital-assistant.tech`)
+      - traefik.http.routers.avia-redirector-https.entrypoints=https
+      - traefik.http.routers.avia-redirector-https.tls=true
+      - traefik.http.routers.avia-redirector-https.tls.certresolver=le
+
+      # Enable redirection for HTTP to HTTPS
+      - traefik.http.routers.avia-redirector-http.middlewares=https-redirect
+
+networks:
+  traefik-public:
+    external: true
+
+volumes:
+  avia-redirector-data:
