@@ -85,6 +85,19 @@ def _build_ama_book_fallback_url(redirect_url: str) -> str | None:
     return _sanitize_onetwotrip_query(redirect_url, host=AMA_HOST)
 
 
+def _normalize_click_url(value: object) -> str | None:
+    if value is None:
+        return None
+
+    url = str(value).strip()
+    if not url or url.lower() in {"null", "none", "nan"}:
+        return None
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"}:
+        return None
+    return url
+
+
 def _get_ama_service_class(travel_class: str) -> str:
     if travel_class == "Y":
         return "E"
@@ -193,7 +206,7 @@ async def get_link(
     no_night_transfer_back: bool = False,
     is_complex: bool = False,
 ):
-    if type_search == "aviasales":
+    if type_search in {"aviasales", "ama"}:
         url = CLICK_URL_TEMPLATE.format(search_id=search_id, url_num=url_num)
         async with httpx.AsyncClient() as client:
             response = await client.get(url)
@@ -203,7 +216,7 @@ async def get_link(
                 detail="Перезапустите поиск для обновления предложений!",
             )
         data = response.json()
-        redirect_url = data.get("url")
+        redirect_url = _normalize_click_url(data.get("url"))
         if not redirect_url:
             raise HTTPException(
                 status_code=500,
@@ -218,6 +231,14 @@ async def get_link(
                 url_num,
             )
             return RedirectResponse(url=ama_book_fallback)
+
+        if type_search == "ama":
+            logger.info(
+                "smart_redirect branch=ama_passthrough search_id=%s url_num=%s",
+                search_id,
+                url_num,
+            )
+            return RedirectResponse(url=_sanitize_onetwotrip_query(redirect_url))
 
         ama_search_fallback = _build_ama_search_url(
             AmaFallbackContext(
@@ -271,6 +292,7 @@ async def get_link(
                 status_code=500,
                 detail="Перезапустите поиск для обновления предложений! URL не найден.",
             )
+    raise HTTPException(status_code=400, detail="Unsupported search type.")
 
 
 # Запускать с Uvicorn на порту 19777
